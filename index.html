@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>产线三维仿真演示 · 口令验证</title>
+  <link rel="stylesheet" href="./styles.css?v=1797919196" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b1220;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    /* Full-bleed 3D showcase stage */
+    #showcase-root {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #0b1220;
+    }
+    #viewport-host {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    #viewport-host canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    /* Top-left floating multi-scheme switcher */
+    #scheme-switcher-bar {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+      backdrop-filter: blur(12px);
+      max-width: calc(100vw - 440px);
+      flex-wrap: wrap;
+    }
+    .scheme-switcher-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #94a3b8;
+      padding: 0 6px 0 4px;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+    }
+    .scheme-tab-btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: rgba(30, 41, 59, 0.72);
+      color: #cbd5e1;
+      border-radius: 9px;
+      padding: 7px 12px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 142px;
+      transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .scheme-tab-btn:hover:not(:disabled) {
+      background: rgba(51, 65, 85, 0.9);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #f8fafc;
+    }
+    .scheme-tab-btn.active {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.28), rgba(37, 99, 235, 0.26));
+      border-color: rgba(56, 189, 248, 0.85);
+      color: #ffffff;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.28), 0 4px 16px rgba(14, 165, 233, 0.2);
+    }
+    .scheme-tab-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    .scheme-tab-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+    .scheme-tab-badge {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16);
+      color: #94a3b8;
+      white-space: nowrap;
+    }
+    .scheme-tab-btn.active .scheme-tab-badge {
+      background: rgba(56, 189, 248, 0.24);
+      color: #bae6fd;
+    }
+    .scheme-tab-sub {
+      font-size: 10.5px;
+      color: #94a3b8;
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+    .scheme-tab-btn.active .scheme-tab-sub {
+      color: #e0f2fe;
+    }
+    #scheme-loading-pill {
+      font-size: 11px;
+      color: #7dd3fc;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(14, 165, 233, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      white-space: nowrap;
+    }
+    #scheme-loading-pill.hidden {
+      display: none !important;
+    }
+
+    /* Override HUD positioning for full-bleed standalone viewer */
+    #pick-place-sim-hud {
+      top: 12px;
+      right: 12px;
+      max-height: calc(100vh - 24px);
+      z-index: 25;
+    }
+
+    /* Subtle bottom-left viewer helper bar */
+    .viewer-corner-bar {
+      position: fixed;
+      left: 14px;
+      bottom: 14px;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      backdrop-filter: blur(10px);
+      font-size: 12px;
+      color: #cbd5e1;
+      user-select: none;
+    }
+    .viewer-corner-bar .sep {
+      opacity: 0.35;
+    }
+    .viewer-mini-btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(30, 41, 59, 0.85);
+      color: #e2e8f0;
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .viewer-mini-btn:hover {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: rgba(56, 189, 248, 0.6);
+    }
+
+    /* Passcode Gate Overlay */
+    #auth-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.14), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(34, 197, 94, 0.10), transparent 45%),
+        #0b1220;
+    }
+    #auth-gate.hidden {
+      display: none !important;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 430px;
+      padding: 28px 26px 24px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(14px);
+    }
+    .auth-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+    .auth-title {
+      margin: 0 0 8px;
+      font-size: 20px;
+      font-weight: 700;
+      color: #f8fafc;
+      letter-spacing: 0.2px;
+    }
+    .auth-desc {
+      margin: 0 0 20px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #94a3b8;
+    }
+    .auth-label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+    .auth-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .auth-input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 11px 44px 11px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(2, 6, 23, 0.72);
+      color: #f8fafc;
+      font-size: 15px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: 1px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .auth-input:focus {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+    }
+    .auth-eye-btn {
+      position: absolute;
+      right: 8px;
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px;
+      font-size: 13px;
+      line-height: 1;
+    }
+    .auth-eye-btn:hover {
+      color: #e2e8f0;
+      background: rgba(148, 163, 184, 0.12);
+    }
+    .auth-submit {
+      margin-top: 14px;
+      width: 100%;
+      padding: 11px 16px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s ease, transform 0.08s ease;
+    }
+    .auth-submit:hover:not(:disabled) {
+      opacity: 0.94;
+    }
+    .auth-submit:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+    .auth-submit:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+    .auth-error {
+      margin-top: 12px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.38);
+      color: #fca5a5;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .auth-error.hidden {
+      display: none;
+    }
+    .auth-foot {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 11px;
+      color: #64748b;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    @media (max-width: 900px) {
+      #scheme-switcher-bar {
+        max-width: calc(100vw - 28px);
+      }
+      #pick-place-sim-hud {
+        top: auto;
+        bottom: 56px;
+        right: 12px;
+        width: min(390px, calc(100vw - 24px));
+        max-height: 48vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Encrypted Passcode Gate -->
+  <div id="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-heading">
+    <form id="auth-form" class="auth-card" autocomplete="off">
+      <div class="auth-badge">🔒 AES-256-GCM 本地解密 · 授权口令验证</div>
+      <h1 id="auth-heading" class="auth-title">产线三维数字孪生 · 多方案仿真演示</h1>
+      <p class="auth-desc">
+        本在线演示包已采用端到端静态加密保护，公开页面不含明文方案与工艺数据。请输入专属访问口令，在浏览器本地解密并自由切换浏览全部三维方案。
+      </p>
+      <label class="auth-label" for="auth-code-input">访问口令 / 独立授权码</label>
+      <div class="auth-input-wrap">
+        <input
+          id="auth-code-input"
+          class="auth-input"
+          type="password"
+          placeholder="请输入访问口令"
+          autocomplete="off"
+          spellcheck="false"
+          required
+        />
+        <button id="btn-toggle-eye" class="auth-eye-btn" type="button" title="显示/隐藏口令" aria-label="显示或隐藏口令">👁</button>
+      </div>
+      <button id="auth-submit-btn" class="auth-submit" type="submit">验证口令并进入仿真</button>
+      <div id="auth-error" class="auth-error hidden" role="alert"></div>
+      <div class="auth-foot">
+        <span>多方案实时切换 · 只读浏览</span>
+        <span>WebCrypto 零明文传输</span>
+      </div>
+    </form>
+  </div>
+
+  <!-- Standalone Full-Viewport 3D Stage + Floating Scheme Switcher + Simulation HUD -->
+  <div id="showcase-root" class="hidden">
+    <div id="viewport-host"></div>
+
+    <!-- Top-Left Multi-Scheme Switcher -->
+    <div id="scheme-switcher-bar" class="hidden" role="tablist" aria-label="方案切换">
+      <span class="scheme-switcher-label">方案切换</span>
+      <div id="scheme-tabs-host" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"></div>
+      <span id="scheme-loading-pill" class="hidden">正在切换三维场景…</span>
+    </div>
+
+    <!-- Floating Simulation Control & Telemetry HUD -->
+    <div id="pick-place-sim-hud" class="pp-sim-hud hidden" aria-label="产线三维仿真控制与节拍面板">
+      <div class="pp-sim-header">
+        <div class="pp-sim-title-wrap">
+          <span id="pp-sim-title" class="pp-sim-title">🤖 产线三维仿真</span>
+          <span id="pp-sim-badge" class="pp-sim-badge mono">待命</span>
+        </div>
+        <button id="btn-pp-collapse" class="iso-pip-btn" type="button" title="收起/展开仿真面板">−</button>
+      </div>
+      <div id="pp-sim-body" class="pp-sim-body">
+        <div id="pp-plan-switcher" class="pp-plan-switcher"></div>
+        <div class="pp-sim-controls">
+          <button id="btn-pp-play" class="btn btn-primary btn-sm" type="button">▶ 启动产线仿真</button>
+          <button id="btn-pp-reset" class="btn btn-tonal btn-sm" type="button">↺ 重置</button>
+          <select id="pp-speed-sel" class="tl-select mono" title="动态仿真倍率">
+            <option value="1">1× 实时</option>
+            <option value="2" selected>2× 演示</option>
+            <option value="4">4× 快进</option>
+          </select>
+          <select id="pp-belt-speed-sel" class="tl-select mono pp-sim-select" title="流水线恒定速度配置（无停线随动）">
+            <option value="0.08">皮带 0.08 m/s</option>
+            <option value="0.1" selected>皮带 0.10 m/s (恒速)</option>
+            <option value="0.12">皮带 0.12 m/s</option>
+            <option value="0.15">皮带 0.15 m/s</option>
+          </select>
+          <button id="btn-pp-flip-next" class="btn btn-tonal btn-sm" type="button" title="注入下一件双面视觉检测 NG（将分拣入废料箱）">🔍 注入NG检测</button>
+          <button id="btn-pp-flipped-scrap" class="btn btn-tonal btn-sm hidden" type="button" title="模拟来料反面状态（无翻转台，直接按废料投入NG箱）">♻ 注入反面废料</button>
+          <button id="btn-pp-demo-full" class="btn btn-tonal btn-sm hidden" type="button" title="模拟滚筒来箱更换与视觉重新锁位">📦 换空箱视觉锁位</button>
+          <button id="btn-pp-audit" class="btn btn-tonal btn-sm" type="button" title="实跑全流程 6 轴 IK 可达性、Dual-BVH 碰撞与节拍审计">🛡 节拍碰撞审计</button>
+          <select id="pp-quick-change-sel" class="tl-select mono pp-sim-select hidden" title="快换治具双产品组合一键换型（兼容透明/不透明）"></select>
+        </div>
+        <div id="pp-physics-bar" class="pp-audit-box ok hidden" style="margin-top:6px;"></div>
+        <div id="pp-andon-banner" class="pp-audit-box warn hidden" style="margin-top:6px;"></div>
+        <div id="pp-live-stages" class="pp-live-stages mono"></div>
+        <div id="pp-live-metrics" class="pp-live-metrics mono"></div>
+        <div id="pp-audit-box" class="pp-audit-box hidden"></div>
+        <div id="pp-compare-table-wrap" class="pp-compare-wrap"></div>
+      </div>
+    </div>
+
+    <!-- Minimal Viewer Navigation & Lock Controls -->
+    <div class="viewer-corner-bar">
+      <span>左键旋转 · 滚轮缩放 · 右键平移</span>
+      <span class="sep">|</span>
+      <button id="btn-reset-view" class="viewer-mini-btn" type="button">复位视角</button>
+      <button id="btn-lock-exit" class="viewer-mini-btn" type="button">锁定退出</button>
+    </div>
+  </div>
+
+  <script type="module" src="./viewer.js?v=1797919196"></script>
+</body>
+</html>
